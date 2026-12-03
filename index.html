@@ -206,6 +206,7 @@ function exTot(j){return tx(j).exp.reduce(function(a,x){return a+(+x.a||0)},0)}
 var cyf='all';
 function yearOf(j){return (j.recv||j.exp||j.start||'').slice(0,4)}
 function yrOK(j){return cyf==='all'||yearOf(j)===cyf}
+function isTax(j){return !!j.tax||String(j.company||'').trim().toLowerCase()==='tax'}
 function mine(j){return (co==='all'||j.company===co)&&yrOK(j)}
 
 function dlg(t,body,btns){
@@ -228,7 +229,7 @@ function render(){
   $('sumtog').onclick=function(){sumOpen=!sumOpen;render()};
   var LA=L.filter(function(j){return !isDone(j)}),DN=L.filter(isDone);
   var over=LA.filter(function(j){return eff(j)==='Overdue'}).length;
-  var taxN=L.filter(function(j){return j.tax}).length;
+  var taxN=L.filter(isTax).length;
   var gcN=L.filter(function(j){return j.method==='Gift Card'&&j.gc==='Not Claimed'}).length;
   var stN=jobs.filter(function(j){return j.void&&mine(j)}).length;var EX=jobs.filter(function(j){return j.kind==='expense'&&yrOK(j)});var RM=jobs.filter(function(j){return !j.void&&j.kind!=='expense'&&!isDone(j)&&(j.rm||j.fg)||(j.kind==='expense'&&(j.rm||j.fg))});
   var defs=[['all','All ('+LA.length+')'],['done','Completed ('+DN.length+')'],['over','Overdue ('+over+')'],['tax','Tax ('+taxN+')'],['gift','Gift card vault ('+gcN+')'],['rem','Reminders ('+RM.length+')'],['exp','Expenses ('+EX.length+')'],['chart','Chart'],['struck','Struck out ('+stN+')']];
@@ -236,7 +237,7 @@ function render(){
   var f=tab==='struck'?jobs.filter(function(j){return j.void&&mine(j)}):(tab==='done'?DN.slice():(tab==='all'||tab==='over')?LA.slice():L.slice());
   if(tab==='exp')f=EX.slice();if(tab==='rem')f=RM.slice();
   if(tab==='over')f=f.filter(function(j){return eff(j)==='Overdue'});
-  if(tab==='tax'){f=f.filter(function(j){return j.tax});if(yr!=='all')f=f.filter(function(j){return ty(j)===yr});if(ts!=='all')f=f.filter(function(j){return tx(j).st===ts})}
+  if(tab==='tax'){f=f.filter(isTax);if(yr!=='all')f=f.filter(function(j){return ty(j)===yr});if(ts!=='all')f=f.filter(function(j){return tx(j).st===ts})}
   if(tab==='gift')f=f.filter(function(j){return j.method==='Gift Card'&&j.gc==='Not Claimed'});
   var order={Overdue:0,Pending:1,Unpaid:2,Paid:3,Void:4};
   var lastD=function(j){var v=j.recv||j.exp||j.start||'';return v};
@@ -338,9 +339,9 @@ $('banner').onchange=function(e){if(e.target.id==='yr'){yr=e.target.value;render
 $('cochip').onclick=function(e){if(e.target.id==='clr'){co='all';render()}};
 $('menu').onclick=function(){
   var cnt={},ov={};jobs.forEach(function(j){if(j.void||!j.company)return;cnt[j.company]=(cnt[j.company]||0)+1;if(eff(j)==='Overdue')ov[j.company]=(ov[j.company]||0)+1});
-  cl=Object.keys(cnt).sort(function(a,b){return a.toLowerCase()<b.toLowerCase()?-1:1});
+  cl=Object.keys(cnt).filter(function(c){return c.trim().toLowerCase()!=='tax'}).sort(function(a,b){return a.toLowerCase()<b.toLowerCase()?-1:1});
   var all=jobs.filter(function(j){return !j.void&&j.kind!=='expense'}).length;
-  $('side').innerHTML='<h2>Companies</h2><button data-i="-1" class="'+(co==='all'?'on':'')+'">All companies <i>'+all+'</i></button>'+cl.map(function(c,i){return '<button data-i="'+i+'" class="'+(co===c?'on':'')+'">'+esc(c)+' <i'+(ov[c]?' class="r"':'')+'>'+(ov[c]?ov[c]+' overdue · ':'')+cnt[c]+'</i></button>'}).join('')+'<h2 style="margin-top:22px">Settings</h2><button data-x="theme">Colour scheme</button><button data-x="lists">Manage dropdown lists</button><h2 style="margin-top:22px">Backup</h2><button data-x="json">Save backup file</button><button data-x="csv">Export for Google Sheets (CSV)</button><button data-x="imp">Restore from backup file</button><input type="file" id="impf" accept=".json,application/json" style="display:none">';
+  $('side').innerHTML='<h2>Companies</h2><button data-i="-1" class="'+(co==='all'?'on':'')+'">All companies <i>'+all+'</i></button>'+cl.map(function(c,i){return '<button data-i="'+i+'" class="'+(co===c?'on':'')+'">'+esc(c)+(LS.bankCo&&LS.bankCo[c]?' <span style="font-size:11px;color:var(--mute)">(bank)</span>':'')+' <i'+(ov[c]?' class="r"':'')+'>'+(ov[c]?ov[c]+' overdue · ':'')+cnt[c]+'</i></button>'}).join('')+'<h2 style="margin-top:22px">Tax</h2><button data-x="taxsec">Tax section (all tax items)</button><h2 style="margin-top:22px">Settings</h2><button data-x="editco">Edit companies</button><button data-x="theme">Colour scheme</button><button data-x="lists">Manage dropdown lists</button><h2 style="margin-top:22px">Backup</h2><button data-x="json">Save backup file</button><button data-x="csv">Export for Google Sheets (CSV)</button><button data-x="imp">Restore from backup file</button><input type="file" id="impf" accept=".json,application/json" style="display:none">';
   $('drawer').classList.add('open');
 };
 $('side').onclick=function(e){var b=e.target.closest('button');if(!b)return;var x=b.getAttribute('data-x');if(x){backup(x);return}var i=+b.getAttribute('data-i');co=i<0?'all':cl[i];tab='all';$('drawer').classList.remove('open');render()};
@@ -359,6 +360,23 @@ function fillOth(){OTH.forEach(function(k){var s=$(k);
   s.innerHTML=(k==='method'||k==='cur'?'':'<option value="">'+(k==='company'?'Select':'Not set')+'</option>')+cur.map(function(o){return '<option>'+esc(o)+'</option>'}).join('')+'<option value="__o">Other (type it)\u2026</option>';
   $(k+'_o').style.display='none';$(k+'_o').value=''})}
 var NAMES={company:'Companies',method:'Payout methods',cur:'Currencies',mail:'Job emails',bank:'Banks',pp:'PayPal accounts'};
+function openCompanies(){
+  var names=Object.keys(jobs.reduce(function(m,j){if(j.company)m[j.company]=1;return m},{})).sort(function(a,b){return a.toLowerCase()<b.toLowerCase()?-1:1});
+  var h='<label>Company<select id="ce_s">'+names.map(function(n){return '<option>'+esc(n)+'</option>'}).join('')+'</select></label>'
+   +'<label style="margin-top:8px">New name (rename it everywhere)<input id="ce_n" placeholder="Leave blank to keep the name"></label>'
+   +'<label class="ck" style="margin-top:8px"><input type="checkbox" id="ce_b"> Pays by bank transfer (remind me to submit tax)</label>'
+   +'<p class="note">Renaming changes every job under that company. A company named Tax is hidden from Companies and its items appear in the Tax section.</p>';
+  dlg('Edit companies',h,[{l:'Cancel'},{l:'Save',c:'go',f:function(){
+    var old=$('ce_s').value,nw=$('ce_n').value.trim(),bank=$('ce_b').checked;
+    LS.bankCo=LS.bankCo||{};
+    if(nw&&nw!==old){jobs.forEach(function(j){if(j.company===old)j.company=nw});
+      LS.company=(LS.company||[]).map(function(c){return c===old?nw:c});if(LS.company.indexOf(nw)<0)LS.company.push(nw);
+      if(LS.bankCo[old]){LS.bankCo[nw]=true;delete LS.bankCo[old]}}
+    var target=nw||old;
+    if(bank)LS.bankCo[target]=true;else delete LS.bankCo[target];
+    persist();saveLS();render()}}]);
+  var sel=$('ce_s');sel.onchange=function(){$('ce_b').checked=!!(LS.bankCo&&LS.bankCo[sel.value])};$('ce_b').checked=!!(LS.bankCo&&LS.bankCo[sel.value]);
+}
 function openLists(){fillOth();
   var h='<label>List<select id="l_k">'+Object.keys(NAMES).map(function(k){return '<option value="'+k+'"'+(k===lk?' selected':'')+'>'+NAMES[k]+'</option>'}).join('')+'</select></label><div style="margin-top:8px">';
   h+=LS[lk].map(function(o,i){return '<div class="li"><span>'+esc(o)+'</span><button class="b" data-ls="del" data-i="'+i+'">Remove</button></div>'}).join('')||'<div class="note">Empty.</div>';
@@ -462,6 +480,8 @@ $('q').oninput=function(){qs=this.value;render()};
 $('xlf').onchange=function(e){var f=e.target.files[0];e.target.value='';if(f)importSheet(f)};
 $('list').addEventListener('change',function(e){if(e.target.id==='cyr'){cyr=e.target.value;render()}if(e.target.id==='ccur'){ccur=e.target.value;render()}});
 function backup(x){
+  if(x==='taxsec'){tab='tax';co='all';render();return}
+  if(x==='editco'){openCompanies();return}
   if(x==='lists'){openLists();return}if(x==='theme'){openTheme();return}
   if(x==='imp'){$('impf').click();return}if(x==='imx'){$('xlf').click();return}
   var st=iso(today());
