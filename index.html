@@ -116,7 +116,7 @@ select#ts{width:auto;margin:6px 0}
 <label>Status<select id="status"><option>Unpaid</option><option>Pending</option><option>Paid</option></select></label>
 <label>Date received (when paid)<input id="recv" type="date"></label>
 <div class="g full" id="gcw"><label>Gift card status<select id="gc"><option>Not Claimed</option><option>Claimed</option></select></label><label>Claimed date<input id="gcd" type="date"></label></div>
-<label class="ck full"><input type="checkbox" id="tax"> Taxable (needs Self Assessment)</label>
+<label class="ck full"><input type="checkbox" id="tax"> Taxable (needs Self Assessment)</label><label class="ck full"><input type="checkbox" id="fdone"> Mark as completed</label>
 <div class="calc" id="net"></div>
 <label>Label (your own)<input id="lb" list="lbl" placeholder="Chase, Tax, Call back"></label><label>Flag<select id="fg"><option value="">No flag</option><option value="red">Red</option><option value="amber">Amber</option><option value="green">Green</option><option value="blue">Blue</option><option value="purple">Purple</option></select></label><label class="full">Remind me on<input id="rm" type="date"></label><datalist id="lbl"></datalist>
 <label class="full">Notes / remarks<textarea id="notes" rows="6" placeholder="Paste emails, links, tax reminders…"></textarea></label>
@@ -223,19 +223,18 @@ function render(){
   function lines(m){var k=Object.keys(m);return k.length?k.map(function(c){return money(m[c],c)}).join('<br>'):'Nothing'}
   $('cochip').innerHTML=co==='all'?'':'<div class="chip">'+esc(co)+'<button class="b" id="clr">Show all</button></div>';
   var allT={};Object.keys(owed).concat(Object.keys(got)).forEach(function(c){allT[c]=(owed[c]||0)+(got[c]||0)});
-  var sumHtml='<div class="box"><small>Still to receive</small><b>'+lines(owed)+'</b></div><div class="box"><small>Received</small><b>'+lines(got)+'</b></div><div class="box" style="grid-column:1/-1"><small>All time total (received + still to receive)</small><b>'+lines(allT)+'</b></div>';
-  var one=function(m){var k=Object.keys(m);return k.length?k.map(function(c){return money(m[c],c)}).join(' · '):'nothing'};
-  $('sum').innerHTML='<button class="b" id="sumtog" style="width:100%;text-align:left;display:flex;justify-content:space-between;gap:8px;padding:8px 12px;font-size:13px"><span><b>Totals</b> <span style="color:var(--mute)">received '+one(got)+' · to receive '+one(owed)+'</span></span><span>'+(sumOpen?'▴':'▾')+'</span></button>'+(sumOpen?'<div class="sum" style="margin:8px 0 0;gap:8px">'+sumHtml.replace(/<b>/g,'<b style="font-size:15px">')+'</div>':'');
-  $('sumtog').onclick=function(){sumOpen=!sumOpen;render()};
+  var fyT={};jobs.forEach(function(j){if(j.void||j.kind==='expense')return;if(!(co==='all'||j.company===co))return;if(eff(j)!=='Paid')return;var y=ty(j)||'no date';fyT[y]=fyT[y]||{};fyT[y][j.cur]=(fyT[y][j.cur]||0)+net(j)});
+  var fyKeys=Object.keys(fyT).sort();
+  $('sum').innerHTML=fyKeys.length?'<div class="box" style="padding:8px 12px"><small>Earned per financial year (received)</small>'+fyKeys.map(function(y){return '<div style="font-size:13px;margin-top:3px"><b>'+y+'</b> '+Object.keys(fyT[y]).map(function(c){return money(fyT[y][c],c)}).join(' · ')+'</div>'}).join('')+'</div>':'';
   var LA=L.filter(function(j){return !isDone(j)}),DN=L.filter(isDone);
   var over=LA.filter(function(j){return eff(j)==='Overdue'}).length;
   var taxN=L.filter(isTax).length;
   var gcN=L.filter(function(j){return j.method==='Gift Card'&&j.gc==='Not Claimed'}).length;
   var stN=jobs.filter(function(j){return j.void&&mine(j)}).length;var EX=jobs.filter(function(j){return j.kind==='expense'&&yrOK(j)});var RM=jobs.filter(function(j){return !j.void&&j.kind!=='expense'&&!isDone(j)&&(j.rm||j.fg)||(j.kind==='expense'&&(j.rm||j.fg))});
-  var defs=[['all','All ('+LA.length+')'],['done','Completed ('+DN.length+')'],['over','Overdue ('+over+')'],['tax','Tax ('+taxN+')'],['gift','Gift card vault ('+gcN+')'],['rem','Reminders ('+RM.length+')'],['exp','Expenses ('+EX.length+')'],['chart','Chart'],['struck','Struck out ('+stN+')']];
+  var defs=[['all','All ('+LA.length+')'],['done','Completed ('+DN.length+')'],['over','Overdue ('+over+')'],['tax','Tax ('+taxN+')'],['gift','Gift card vault ('+gcN+')'],['rem','Reminders ('+RM.length+')'],['open','Pending & unpaid ('+LA.filter(function(j){return j.status!=='Paid'}).length+')'],['exp','Expenses ('+EX.length+')'],['chart','Chart'],['struck','Struck out ('+stN+')']];
   $('tabs').innerHTML=defs.map(function(d){return '<button data-t="'+d[0]+'" class="'+(tab===d[0]?'on':'')+'">'+d[1]+'</button>'}).join('');
   var f=tab==='struck'?jobs.filter(function(j){return j.void&&mine(j)}):(tab==='done'?DN.slice():(tab==='all'||tab==='over')?LA.slice():L.slice());
-  if(tab==='exp')f=EX.slice();if(tab==='rem')f=RM.slice();
+  if(tab==='exp')f=EX.slice();if(tab==='rem')f=RM.slice();if(tab==='open')f=LA.filter(function(j){return j.status!=='Paid'});
   if(tab==='over')f=f.filter(function(j){return eff(j)==='Overdue'});
   if(tab==='tax'){f=f.filter(isTax);if(yr!=='all')f=f.filter(function(j){return ty(j)===yr});if(ts!=='all')f=f.filter(function(j){return tx(j).st===ts})}
   if(tab==='gift')f=f.filter(function(j){return j.method==='Gift Card'&&j.gc==='Not Claimed'});
@@ -272,7 +271,7 @@ function card(j){if(j.kind==='expense')return expCard(j);
   h+='<div class="amt" style="font-size:15px;white-space:nowrap">'+money(net(j),j.cur)+'</div></div><div class="tags" style="margin-top:5px;gap:4px">';
   if(e==='Overdue'){var n=Math.round((today()-d)/864e5);h+='<span class="tag Overdue">Overdue '+n+(n===1?' day':' days')+'</span>'}
   else if(e!=='Void')h+='<span class="tag '+e+'">'+e+'</span>';
-  if(d&&e!=='Paid'&&e!=='Void')h+='<span class="tag">Expected '+fmt(d)+'</span>';
+  if(d&&e!=='Paid'&&e!=='Void')h+='<span class="tag" style="background:#fce7f3;color:#be185d">Expected '+fmt(d)+'</span>';
   if(e==='Paid'&&j.recv)h+='<span class="tag">Received '+fmt(pd(j.recv))+'</span>';
   if(j.tax)h+='<span class="tag tax">Taxable '+ty(j)+'</span>';
   if(j.method==='Gift Card')h+='<span class="tag">Card: '+esc(j.gc)+'</span>';
@@ -341,7 +340,7 @@ $('menu').onclick=function(){
   var cnt={},ov={};jobs.forEach(function(j){if(j.void||!j.company)return;cnt[j.company]=(cnt[j.company]||0)+1;if(eff(j)==='Overdue')ov[j.company]=(ov[j.company]||0)+1});
   cl=Object.keys(cnt).filter(function(c){return c.trim().toLowerCase()!=='tax'}).sort(function(a,b){return a.toLowerCase()<b.toLowerCase()?-1:1});
   var all=jobs.filter(function(j){return !j.void&&j.kind!=='expense'}).length;
-  $('side').innerHTML='<h2>Companies</h2><button data-i="-1" class="'+(co==='all'?'on':'')+'">All companies <i>'+all+'</i></button>'+cl.map(function(c,i){return '<button data-i="'+i+'" class="'+(co===c?'on':'')+'">'+esc(c)+(LS.bankCo&&LS.bankCo[c]?' <span style="font-size:11px;color:var(--mute)">(bank)</span>':'')+' <i'+(ov[c]?' class="r"':'')+'>'+(ov[c]?ov[c]+' overdue · ':'')+cnt[c]+'</i></button>'}).join('')+'<h2 style="margin-top:22px">Tax</h2><button data-x="taxsec">Tax section (all tax items)</button><h2 style="margin-top:22px">Settings</h2><button data-x="editco">Edit companies</button><button data-x="theme">Colour scheme</button><button data-x="lists">Manage dropdown lists</button><h2 style="margin-top:22px">Backup</h2><button data-x="json">Save backup file</button><button data-x="csv">Export for Google Sheets (CSV)</button><button data-x="imp">Restore from backup file</button><input type="file" id="impf" accept=".json,application/json" style="display:none">';
+  $('side').innerHTML='<h2>Companies</h2><button data-i="-1" class="'+(co==='all'?'on':'')+'">All companies <i>'+all+'</i></button>'+cl.map(function(c,i){return '<button data-i="'+i+'" class="'+(co===c?'on':'')+'">'+esc(c)+(LS.bankCo&&LS.bankCo[c]?' <span style="font-size:11px;color:var(--mute)">(bank)</span>':'')+' <i'+(ov[c]?' class="r"':'')+'>'+(ov[c]?ov[c]+' overdue · ':'')+cnt[c]+'</i></button>'}).join('')+'<h2 style="margin-top:22px">Tax</h2><button data-x="taxsec">Tax section (all tax items)</button><h2 style="margin-top:22px">Settings</h2><button data-x="editco">Edit companies</button><button data-x="alerts">Reminder alerts (chime)</button><button data-x="theme">Colour scheme</button><button data-x="lists">Manage dropdown lists</button><h2 style="margin-top:22px">Backup</h2><button data-x="json">Save backup file</button><button data-x="csv">Export for Google Sheets (CSV)</button><button data-x="imp">Restore from backup file</button><input type="file" id="impf" accept=".json,application/json" style="display:none">';
   $('drawer').classList.add('open');
 };
 $('side').onclick=function(e){var b=e.target.closest('button');if(!b)return;var x=b.getAttribute('data-x');if(x){backup(x);return}var i=+b.getAttribute('data-i');co=i<0?'all':cl[i];tab='all';$('drawer').classList.remove('open');render()};
@@ -403,6 +402,7 @@ function openForm(j){
   fillOth();F.forEach(function(k){$(k).value=j?(j[k]==null?'':j[k]):''});
   if(!j){$('method').value='PayPal';$('cur').value='GBP';$('status').value='Unpaid';$('gc').value='Not Claimed';$('start').value=iso(today());if(co!=='all')$('company').value=co}
   $('tax').checked=j?!!j.tax:false;
+  $('fdone').checked=j?isDone(j):false;
   $('lbl').innerHTML=labels().map(function(l){return '<option value="'+esc(l)+'">'}).join('');calc();$('modal').classList.add('open');
 }
 $('add').onclick=function(){openForm(null)};
@@ -415,12 +415,14 @@ $('save').onclick=function(){
   var j=editId?find(editId):{id:'j'+Date.now()};
   F.forEach(function(k){j[k]=$(k).value});OTH.forEach(function(k){if(j[k]==='__o')j[k]=$(k+'_o').value.trim()});
   j.tax=$('tax').checked;
+  var fdn=$('fdone')&&$('fdone').checked;var askDone=false;
+  if(fdn&&!j.void){j.done=true;if(!j.lb)j.lb='Completed';if(!j.fg)j.fg='green'}else if(!fdn&&j.done){j.done=false;if(/^completed$/i.test(j.lb||''))j.lb=''}
   if(j.method!=='Gift Card'){j.gc='N/A';j.gcd=''}else if(j.gc==='Claimed'&&!j.gcd)j.gcd=iso(today());
   if(j.method!=='Bank Transfer')j.bank='';if(j.method!=='PayPal')j.pp='';
   if(j.status==='Paid'&&!j.recv)j.recv=iso(today());
   if(!editId)jobs.push(j);
   var wasDone=isDone(j);persist();$('modal').classList.remove('open');render();
-  if(!wasDone&&!j.void&&j.kind!=='expense')dlg('Mark as completed?','<p>Do you want to mark “'+esc(j.name)+'” as completed? It will move to the Completed tab. It stays in your totals.</p>',[{l:'No'},{l:'Yes',c:'go',f:function(){j.done=true;if(!j.lb)j.lb='Completed';if(!j.fg)j.fg='green';persist();render()}}]);
+  if(!fdn&&!wasDone&&!j.void&&j.kind!=='expense')dlg('Mark as completed?','<p>Do you want to mark “'+esc(j.name)+'” as completed? It will move to the Completed tab. It stays in your totals.</p>',[{l:'No'},{l:'Yes',c:'go',f:function(){j.done=true;if(!j.lb)j.lb='Completed';if(!j.fg)j.fg='green';persist();render()}}]);
 };
 async function saveFile(name,text){var d=null;try{if(window.claude)d=await claude.use('downloads')}catch(e){}
   try{var isc0=/\.csv$/i.test(name);var f0=new File([isc0?'\ufeff'+text:text],name,{type:isc0?'text/csv':'application/json'});if(navigator.canShare&&navigator.canShare({files:[f0]})){await navigator.share({files:[f0],title:name});return}}catch(e){if(e&&e.name==='AbortError')return}
@@ -482,6 +484,7 @@ $('list').addEventListener('change',function(e){if(e.target.id==='cyr'){cyr=e.ta
 function backup(x){
   if(x==='taxsec'){tab='tax';co='all';render();return}
   if(x==='editco'){openCompanies();return}
+  if(x==='alerts'){askAlerts();return}
   if(x==='lists'){openLists();return}if(x==='theme'){openTheme();return}
   if(x==='imp'){$('impf').click();return}if(x==='imx'){$('xlf').click();return}
   var st=iso(today());
@@ -537,6 +540,14 @@ function saveAll(){persist();saveLS();clearTimeout(dbT);dbSave().then(function()
 $('mdel').onclick=function(){var j=editId&&find(editId);if(!j)return;$('modal').classList.remove('open');askDelete(j)};
 $('yrbar').onchange=function(e){if(e.target.id==='cyf'){cyf=e.target.value;render()}};
 $('saveall').onclick=saveAll;
+function chime(){try{var c=new (window.AudioContext||window.webkitAudioContext)();[880,1175,880].forEach(function(f,i){var t=c.currentTime+i*0.3,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.3,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.4);o.start(t);o.stop(t+0.45)})}catch(e){}}
+function dueReminders(){return jobs.filter(function(j){return !j.void&&!isDone(j)&&j.rm&&pd(j.rm)<=today()})}
+function checkReminders(){var due=dueReminders();if(!due.length)return;chime();if('Notification' in window&&Notification.permission==='granted'){try{new Notification('Hustle Ledger reminder',{body:due.length+' due: '+due.slice(0,3).map(function(j){return j.name}).join(', ')})}catch(e){}}}
+function askAlerts(){
+  if(!('Notification' in window)){dlg('Alerts','<p>This browser cannot show notifications. On iPhone, add the app to your Home Screen first (iOS 16.4 or later).</p>',[{l:'OK'}]);return}
+  Notification.requestPermission().then(function(p){chime();dlg('Alerts',p==='granted'?'<p>Alerts are on. You will hear a chime and get a notification when a reminder is due and the app is open or running. For alarms when the app is closed, use the reminder in your Reminders app.</p>':'<p>Alerts are off. Allow notifications for this app in your device settings.</p>',[{l:'OK'}])});
+}
+setTimeout(checkReminders,1500);
 render();
 dbInit();
 if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
